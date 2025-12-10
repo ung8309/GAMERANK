@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <title>게임 상세 - GameRank</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    
+    <header class="header">
+      <div>
+        <div class="header-title">GameRank</div>
+        <div class="header-subtitle">게임 상세 정보 &amp; 리뷰</div>
+      </div>
+      <a href="/" class="btn">← 인기 순위로 돌아가기</a>
+    </header>
+
+    
+    <main class="container">
+      <section class="detail-layout">
+        
+        <article class="detail-box">
+          <h1 id="game-title" class="detail-title">게임 상세</h1>
+          <div id="game-info"></div>
+        </article>
+
+        
+        <div>
+          <article class="detail-box">
+            <h2 class="section-title" style="font-size: 18px; margin-bottom: 12px">
+              리뷰 작성
+            </h2>
+            <form id="review-form">
+              <div class="form-field">
+                <label class="form-label" for="nickname">닉네임</label>
+                <input
+                  type="text"
+                  id="nickname"
+                  class="form-input"
+                  placeholder="닉네임을 입력하세요"
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="form-label" for="rating">별점 (1 ~ 5)</label>
+                <input
+                  type="number"
+                  id="rating"
+                  min="1"
+                  max="5"
+                  class="form-input"
+                  placeholder="1~5 사이 숫자"
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="form-label" for="body">내용</label>
+                <textarea
+                  id="body"
+                  rows="4"
+                  class="form-textarea"
+                  placeholder="게임에 대한 간단한 후기를 남겨주세요"
+                ></textarea>
+              </div>
+
+              <button type="submit" class="btn">리뷰 등록</button>
+            </form>
+          </article>
+
+          <article class="detail-box">
+            <h2 class="section-title" style="font-size: 18px; margin-bottom: 12px">
+              리뷰 목록
+            </h2>
+            <ul id="review-list" class="review-list"></ul>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const urlParams = new URLSearchParams(window.location.search);
+      const appid = urlParams.get("appid");
+
+      if (!appid) {
+        document.body.innerHTML =
+          "<p style='padding:16px'>URL에 <strong>?appid=숫자</strong> 형태로 접근해야 합니다.</p>";
+      }
+
+      
+      async function loadGameDetail() {
+        try {
+          const res = await fetch(`/api/steam/game/${appid}`);
+          const data = await res.json();
+
+          document.getElementById("game-title").innerText =
+            data.name || "게임 상세";
+
+          const infoDiv = document.getElementById("game-info");
+
+          infoDiv.innerHTML = `
+            <div class="detail-meta">출시일: ${
+              data.release_date?.date || "정보 없음"
+            }</div>
+            <div class="detail-meta">가격: ${
+              data.is_free
+                ? "무료"
+                : data.price_overview
+                ? data.price_overview.final_formatted
+                : "정보 없음"
+            }</div>
+            <div class="detail-desc">${
+              data.short_description || "설명 정보가 없습니다."
+            }</div>
+            ${
+              data.header_image
+                ? `
+                  <div class="detail-image">
+                    <img src="${data.header_image}" alt="게임 이미지" />
+                  </div>
+                `
+                : ""
+            }
+          `;
+        } catch (err) {
+          console.error(err);
+          document.getElementById("game-info").innerHTML =
+            "<p>게임 정보를 불러오는 중 오류가 발생했습니다.</p>";
+        }
+      }
+
+      
+      async function loadReviews() {
+        try {
+          const res = await fetch(`/api/reviews/${appid}`);
+          const data = await res.json();
+
+          const list = document.getElementById("review-list");
+          list.innerHTML = "";
+
+          if (!Array.isArray(data) || data.length === 0) {
+            list.innerHTML =
+              "<li class='review-item'>아직 등록된 리뷰가 없습니다.</li>";
+            return;
+          }
+
+          data.forEach((r) => {
+            const li = document.createElement("li");
+            li.className = "review-item";
+
+            const nickname = r["닉네임"];
+            const rating = r["별점"];
+            const body = r["내용"];
+            const created = r["작성시간"];
+
+            li.innerHTML = `
+              <div class="review-header">
+                <span class="review-nickname">${nickname}</span>
+                <span class="review-rating">★ ${rating} / 5</span>
+              </div>
+              <div class="review-body">${body}</div>
+              <div class="review-time">${new Date(
+                created
+              ).toLocaleString("ko-KR")}</div>
+            `;
+
+            list.appendChild(li);
+          });
+        } catch (err) {
+          console.error(err);
+          document.getElementById("review-list").innerHTML =
+            "<li class='review-item'>리뷰를 불러오는 중 오류가 발생했습니다.</li>";
+        }
+      }
+
+      const form = document.getElementById("review-form");
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const nickname = document.getElementById("nickname").value.trim();
+        const rating = Number(document.getElementById("rating").value);
+        const body = document.getElementById("body").value.trim();
+
+        if (!nickname || !rating || !body) {
+          alert("닉네임, 별점, 내용을 모두 입력해주세요.");
+          return;
+        }
+
+        try {
+          const res = await fetch(`/api/reviews/${appid}`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ nickname, rating, body }),
+          });
+
+          if (!res.ok) {
+            alert("리뷰 등록에 실패했습니다.");
+            return;
+          }
+
+        
+          document.getElementById("nickname").value = "";
+          document.getElementById("rating").value = "";
+          document.getElementById("body").value = "";
+
+          await loadReviews();
+        } catch (err) {
+          console.error(err);
+          alert("리뷰 등록 중 오류가 발생했습니다.");
+        }
+      });
+
+      loadGameDetail();
+      loadRev
+
+    
